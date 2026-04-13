@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Elite Professional Chess - Advanced</title>
+    <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+    
+    <style>
+        body { 
+            background-color: #2c3e50; 
+            color: white; 
+            font-family: 'Segoe UI', sans-serif; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            padding-top: 20px;
+        }
+
+        .game-container {
+            display: flex;
+            align-items: flex-start;
+            gap: 20px;
+            margin-top: 20px;
+        }
+
+        /* Sidebar for captured pieces */
+        .captured-sidebar {
+            width: 60px;
+            min-height: 400px;
+            background: #34495e;
+            border-radius: 8px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+
+        .captured-sidebar img {
+            width: 40px;
+            height: 40px;
+        }
+
+        .board-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #myBoard { 
+            width: 500px; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5); 
+        }
+
+        /* Highlighting Styles */
+        .highlight-white { background-color: #f6f669 !important; }
+        .highlight-black { background-color: #f6f669 !important; }
+        .highlight-hint { box-shadow: inset 0 0 3px 3px rgba(255, 255, 0, 0.75); }
+
+        .info { 
+            margin: 20px; 
+            padding: 15px; 
+            background: #34495e; 
+            border-radius: 8px; 
+            width: 470px; 
+            text-align: center; 
+        }
+
+        h1 { margin-bottom: 0; color: #f1c40f; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); }
+        .label { font-size: 12px; color: #bdc3c7; margin-bottom: 5px; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <h1>ELITE CHESS PRO</h1>
+
+    <div class="game-container">
+        <div>
+            <div class="label">WHITE LOST</div>
+            <div id="captured-white" class="captured-sidebar"></div>
+        </div>
+
+        <div class="board-wrapper">
+            <div id="myBoard"></div>
+            
+            <div class="info">
+                <strong>Status:</strong> <span id="status">White to move</span><br>
+                <strong>History:</strong> <span id="pgn"></span>
+            </div>
+        </div>
+
+        <div>
+            <div class="label">BLACK LOST</div>
+            <div id="captured-black" class="captured-sidebar"></div>
+        </div>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
+    <script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+
+    <script>
+        var board = null;
+        var game = new Chess();
+        var $status = $('#status');
+        var $pgn = $('#pgn');
+        var whiteSquareGrey = '#a9a9a9';
+        var blackSquareGrey = '#696969';
+        var pieceImgBase = 'https://chessboardjs.com/img/chesspieces/wikipedia/';
+
+        // Remove all highlight hints
+        function removeGreySquares () {
+            $('#myBoard .square-55d63').removeClass('highlight-hint');
+        }
+
+        // Add highlight hint to a square
+        function greySquare (square) {
+            var $square = $('#myBoard .square-' + square);
+            $square.addClass('highlight-hint');
+        }
+
+        function onDragStart (source, piece, position, orientation) {
+            if (game.game_over()) return false;
+
+            // Only pick up pieces for the player whose turn it is
+            if ((game.turn() === 'w' && piece.search(/^b/) !== -1) ||
+                (game.turn() === 'b' && piece.search(/^w/) !== -1)) {
+                return false;
+            }
+        }
+
+        function onDrop (source, target) {
+            removeGreySquares();
+
+            // See if the move is legal
+            var move = game.move({
+                from: source,
+                to: target,
+                promotion: 'q' 
+            });
+
+            // Illegal move
+            if (move === null) return 'snapback';
+
+            // Check for capture to update sidebars
+            if (move.captured) {
+                addCapturedPiece(move.captured, move.color === 'w' ? 'b' : 'w');
+            }
+
+            updateStatus();
+        }
+
+        // Highlight possible moves on mouseover
+        function onMouseoverSquare (square, piece) {
+            var moves = game.moves({
+                square: square,
+                verbose: true
+            });
+
+            if (moves.length === 0) return;
+
+            greySquare(square);
+            for (var i = 0; i < moves.length; i++) {
+                greySquare(moves[i].to);
+            }
+        }
+
+        function onMouseoutSquare (square, piece) {
+            removeGreySquares();
+        }
+
+        function onSnapEnd () {
+            board.position(game.fen());
+        }
+
+        function addCapturedPiece(piece, color) {
+            // piece is 'p', 'r', etc. color is 'w' or 'b'
+            var pieceUpper = piece.toUpperCase();
+            var imgName = color + (color === 'w' ? pieceUpper : pieceUpper);
+            // Chessboardjs uses Wikipedia theme: wP, bR, etc.
+            var fileName = color + pieceUpper + '.png';
+            var imgTag = '<img src="' + pieceImgBase + fileName + '">';
+            
+            if (color === 'w') {
+                $('#captured-white').append(imgTag);
+            } else {
+                $('#captured-black').append(imgTag);
+            }
+        }
+
+        function updateStatus () {
+            var status = '';
+            var moveColor = 'White';
+            if (game.turn() === 'b') { moveColor = 'Black'; }
+
+            if (game.in_checkmate()) {
+                status = 'Game over, ' + moveColor + ' is in checkmate.';
+            } else if (game.in_draw()) {
+                status = 'Game over, drawn position';
+            } else {
+                status = moveColor + ' to move';
+                if (game.in_check()) {
+                    status += ', ' + moveColor + ' is in check';
+                }
+            }
+
+            $status.html(status);
+            $pgn.html(game.pgn());
+        }
+
+        var config = {
+            draggable: true,
+            position: 'start',
+            onDragStart: onDragStart,
+            onDrop: onDrop,
+            onMouseoutSquare: onMouseoutSquare,
+            onMouseoverSquare: onMouseoverSquare,
+            onSnapEnd: onSnapEnd,
+            pieceTheme: pieceImgBase + '{piece}.png'
+        };
+        
+        board = ChessBoard('myBoard', config);
+        updateStatus();
+    </script>
+</body>
+</html>
